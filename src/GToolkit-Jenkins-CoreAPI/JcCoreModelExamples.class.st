@@ -1029,6 +1029,91 @@ JcCoreModelExamples >> reinitializeJobClearsBuilds [
 	^ job
 ]
 
+{ #category : #examples }
+JcCoreModelExamples >> releaseCommitsFromArtifact [
+	<gtExample>
+	<return: #JcCoreRun>
+	| client run requests commits first diffView |
+	requests := OrderedCollection new.
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	client
+		responseProvider: [ :url | 
+			requests add: url asString.
+			(url asString includesSubstring: 'tree=artifacts')
+				ifTrue: [ '{"artifacts":[{"fileName":"newcommits.json","relativePath":"gt-releaser/newcommits.json"}]}' ]
+				ifFalse: [ self
+						assert: (url asString endsWith: '/7/artifact/gt-releaser/newcommits.json').
+					'{"version":1,"commits":[{"repository":"feenkcom/beacon-st","repositoryUrl":"https://github.com/feenkcom/beacon-st","id":"265f3d0000000000000000000000000000000000","url":"https://github.com/feenkcom/beacon-st/commit/265f3d0000000000000000000000000000000000","author":"Jane Doe","date":"2026-11-30T11:56:18-03:00","message":"Update repository URL\nMore details","files":[{"path":"src/A.st","editType":"edit","patch":"@@ -1 +1 @@\n-old\n+new"},{"path":"logo.png","editType":"add"},{"path":"big.st","editType":"edit","patch":"@@ -0,0 +1 @@\n+x","patchTruncated":true}]},{"repository":"feenkcom/Bloc","repositoryUrl":"https://github.com/feenkcom/Bloc","id":"2d26f80000000000000000000000000000000000","url":"https://github.com/feenkcom/Bloc/commit/2d26f80000000000000000000000000000000000","author":"John Roe","date":"2026-11-30T10:00:00+01:00","message":"migrate beacon","files":[]}]}' ] ].
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					at: 'building' put: false;
+					yourself).
+	commits := run releaseCommits.
+	self assert: commits size equals: 2.
+	self
+		assert: (commits collect: #class) asSet asArray
+		equals: {JcCoreReleaseCommit}.
+	self assert: run releaseCommits == commits.
+	self assert: requests size equals: 2.
+	first := commits first.
+	self assert: first shortId equals: '265f3d00'.
+	self assert: first repositoryName equals: 'feenkcom/beacon-st'.
+	self assert: first summary equals: 'Update repository URL'.
+	self
+		assert: first message lines
+		equals: #('Update repository URL' 'More details').
+	self assert: first authorName equals: 'Jane Doe'.
+	self assert: first timestamp asDate equals: '2026-11-30' asDate.
+	self
+		assert: first webUrl
+		equals: 'https://github.com/feenkcom/beacon-st/commit/265f3d0000000000000000000000000000000000'.
+	self assert: commits last repositoryName equals: 'feenkcom/Bloc'.
+	self assert: first files size equals: 3.
+	self assert: first files first class equals: JcCoreCommitFile.
+	self assert: first files first gtDisplayString equals: 'edit src/A.st'.
+	self
+		assert: first files first patch
+		equals: '@@ -1 +1 @@' , String lf , '-old' , String lf , '+new'.
+	self assert: (first files at: 2) patch isNil.
+	self assert: ((first files at: 3) patch endsWith: 'truncated').
+	self assert: requests size equals: 2.
+	diffView := first files first gtDiffFor: GtPhlowEmptyView new.
+	self assert: diffView class equals: GtPhlowTextEditorView.
+	self
+		assert: (run gtReleaseCommitsFor: GtPhlowEmptyView new) class
+		equals: GtPhlowColumnedListView.
+	^ run
+]
+
+{ #category : #examples }
+JcCoreModelExamples >> releaseCommitsWithoutArtifact [
+	<gtExample>
+	<return: #JcCoreRun>
+	| client run requests |
+	requests := 0.
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	client
+		responseProvider: [ :url | 
+			requests := requests + 1.
+			'{"artifacts":[{"fileName":"a.log","relativePath":"logs/a.log"}]}' ].
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					yourself).
+	self assert: run releaseCommits isEmpty.
+	self assert: run releaseCommits isEmpty.
+	self assert: requests equals: 1.
+	self assert: run releaseCommitsArtifact isNil.
+	^ run
+]
+
 { #category : #support }
 JcCoreModelExamples >> reportRunLoggingTo: aLog [
 	| client |

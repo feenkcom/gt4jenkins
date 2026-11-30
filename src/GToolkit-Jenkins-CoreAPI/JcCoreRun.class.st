@@ -18,7 +18,8 @@ Class {
 		'problematicTests',
 		'suiteDetails',
 		'testSuites',
-		'commits'
+		'commits',
+		'releaseCommits'
 	],
 	#category : #'GToolkit-Jenkins-CoreAPI'
 }
@@ -115,6 +116,7 @@ JcCoreRun >> client: aClient jobNames: names rawData: aDictionary [
 	suiteDetails := nil.
 	testSuites := nil.
 	commits := nil.
+	releaseCommits := nil.
 	^ self
 ]
 
@@ -286,6 +288,37 @@ JcCoreRun >> gtRawDataFor: aView [
 		priority: 90;
 		object: [ self rawData ];
 		view: #gtTreeFor:context:
+]
+
+{ #category : #views }
+JcCoreRun >> gtReleaseCommitsFor: aView [
+	<gtView>
+	^ aView columnedList
+		title: 'Release commits';
+		question: 'Which commits of all repositories did this release build find as new?';
+		priority: 54;
+		items: [ self releaseCommits ];
+		column: 'Commit'
+			text: [ :each | each shortId ]
+			width: 80;
+		column: 'Repository'
+			text: [ :each | each repositoryName ]
+			width: 160;
+		column: 'Message' text: [ :each | each summary ];
+		column: 'Author'
+			text: [ :each | each authorName ]
+			width: 140;
+		column: 'Time'
+			text: [ :each | 
+				each timestamp
+					ifNil: [ '' ]
+					ifNotNil: [ :t | t asDate printString , ' ' , t asTime print24 ] ]
+			width: 150;
+		actionButtonIcon: BrGlamorousVectorIcons refresh
+			tooltip: 'Refresh release commits'
+			action: [ :button :tab | 
+				self refreshReleaseCommits.
+				tab viewContentElement phlow update ]
 ]
 
 { #category : #views }
@@ -507,6 +540,22 @@ JcCoreRun >> refreshProblematicTests [
 ]
 
 { #category : #accessing }
+JcCoreRun >> refreshReleaseCommits [
+	| json |
+	json := self releaseCommitsArtifact ifNotNil: [ :artifact | artifact data ].
+	releaseCommits := json isEmptyOrNil
+			ifTrue: [ #() ]
+			ifFalse: [ ((NeoJSONReader fromString: json) at: 'commits' ifAbsent: [ #() ])
+					collect: [ :each | 
+						JcCoreReleaseCommit
+							run: self
+							rawData: each
+							repositoryUrl: (each at: 'repositoryUrl' ifAbsent: [ nil ]) ]
+					as: Array ].
+	^ releaseCommits
+]
+
+{ #category : #accessing }
 JcCoreRun >> refreshStages [
 	| path graph fallback rootData newRoots newStages |
 	path := client jobPathSegmentsForNames: jobNames.
@@ -564,6 +613,23 @@ JcCoreRun >> refreshTestSuites [
 	testSuites := ((response at: 'suites' ifAbsent: [ #() ])
 			collect: [ :each | JcCoreTestSuite run: self rawData: each ]) asArray.
 	^ testSuites
+]
+
+{ #category : #accessing }
+JcCoreRun >> releaseCommits [
+	"The commits that the release found as new in all its repositories, in release order. Empty if the build did not compute them."
+
+	^ releaseCommits ifNil: [ self refreshReleaseCommits ]
+]
+
+{ #category : #accessing }
+JcCoreRun >> releaseCommitsArtifact [
+	"The file with the new commits of all repositories of the release, written by the release build. It is missing for builds that did not compute them."
+
+	^ self isQueued
+		ifFalse: [ self artifacts
+				detect: [ :each | each path = 'gt-releaser/newcommits.json' ]
+				ifNone: [ nil ] ]
 ]
 
 { #category : #accessing }

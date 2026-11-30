@@ -9,7 +9,9 @@ Class {
 	#instVars : [
 		'run',
 		'rawData',
-		'repositoryUrl'
+		'repositoryUrl',
+		'files',
+		'diffs'
 	],
 	#category : #'GToolkit-Jenkins-CoreAPI'
 }
@@ -38,6 +40,13 @@ JcCoreCommit >> commitId [
 	^ rawData at: 'commitId' ifAbsent: [ '' ]
 ]
 
+{ #category : #accessing }
+JcCoreCommit >> files [
+	^ files
+		ifNil: [ files := self paths
+					collect: [ :each | JcCoreCommitFile commit: self rawData: each ] ]
+]
+
 { #category : #printing }
 JcCoreCommit >> gtDisplayOn: aStream [
 	aStream
@@ -51,7 +60,7 @@ JcCoreCommit >> gtMessageFor: aView [
 	<gtView>
 	^ aView textEditor
 		title: 'Message';
-		priority: 5;
+		priority: 20;
 		glamorousRegularFont;
 		text: [ self message asRopedText ]
 ]
@@ -62,11 +71,11 @@ JcCoreCommit >> gtPathsFor: aView [
 	^ aView columnedList
 		title: 'Files';
 		priority: 10;
-		items: [ self paths ];
+		items: [ self files ];
 		column: 'Change'
-			text: [ :each | each at: 'editType' ifAbsent: [ '' ] ]
+			text: [ :each | each editType ]
 			width: 80;
-		column: 'File' text: [ :each | each at: 'file' ifAbsent: [ '' ] ]
+		column: 'File' text: [ :each | each path ]
 ]
 
 { #category : #views }
@@ -85,6 +94,11 @@ JcCoreCommit >> message [
 ]
 
 { #category : #accessing }
+JcCoreCommit >> patchForPath: aString [
+	^ (diffs ifNil: [ self refreshDiffs ]) at: aString ifAbsent: [ nil ]
+]
+
+{ #category : #accessing }
 JcCoreCommit >> paths [
 	^ (rawData at: 'paths' ifAbsent: [ #() ]) asArray
 ]
@@ -92,6 +106,21 @@ JcCoreCommit >> paths [
 { #category : #accessing }
 JcCoreCommit >> rawData [
 	^ rawData
+]
+
+{ #category : #accessing }
+JcCoreCommit >> refreshDiffs [
+	| json |
+	diffs := Dictionary new.
+	(repositoryUrl notNil and: [ repositoryUrl includesSubstring: 'github.com' ])
+		ifFalse: [ ^ diffs ].
+	json := [ run client
+			getExternalJsonAtUrl: 'https://api.github.com/repos/' , self repositoryName , '/commits/'
+					, self commitId ] on: Error do: [ :error | nil ].
+	json ifNil: [ ^ diffs ].
+	(json at: 'files' ifAbsent: [ #() ])
+		do: [ :each | diffs at: (each at: 'filename') put: (each at: 'patch' ifAbsent: [ nil ]) ].
+	^ diffs
 ]
 
 { #category : #accessing }

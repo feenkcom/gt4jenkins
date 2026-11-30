@@ -355,6 +355,89 @@ JcCoreModelExamples >> buildsCachedUntilRefresh [
 ]
 
 { #category : #examples }
+JcCoreModelExamples >> commitFileDiffs [
+	<gtExample>
+	<return: #JcCoreCommit>
+	| client run commit requests file text |
+	requests := OrderedCollection new.
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	client
+		responseProvider: [ :url | 
+			requests add: url asString.
+			'{"files":[{"filename":"a.txt","patch":"@@ -1,2 +1,2 @@\n same\n-old\n+new"},{"filename":"b.png"}]}' ].
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					yourself).
+	commit := JcCoreCommit
+			run: run
+			rawData: (Dictionary new
+					at: 'commitId' put: 'abcdef123456';
+					at: 'paths'
+						put: {Dictionary new
+									at: 'file' put: 'a.txt';
+									at: 'editType' put: 'edit';
+									yourself.
+								Dictionary new
+									at: 'file' put: 'b.png';
+									at: 'editType' put: 'add';
+									yourself};
+					yourself)
+			repositoryUrl: 'git@github.com:feenkcom/gtoolkit.git'.
+	self assert: commit files size equals: 2.
+	self assert: commit files first class equals: JcCoreCommitFile.
+	self assert: requests isEmpty.
+	file := commit files first.
+	self assert: file gtDisplayString equals: 'edit a.txt'.
+	self assert: (file patch beginsWith: '@@').
+	self
+		assert: requests asArray
+		equals: #('https://api.github.com/repos/feenkcom/gtoolkit/commits/abcdef123456').
+	text := file patchText.
+	self assert: text asString equals: file patch.
+	self assert: (text attributesAt: text size) isEmpty not.
+	self assert: commit files last patch isNil.
+	self assert: commit files last patchText asString isString.
+	self assert: requests size equals: 1.
+	self
+		assert: (file gtDiffFor: GtPhlowEmptyView new) class
+		equals: GtPhlowTextEditorView.
+	^ commit
+]
+
+{ #category : #examples }
+JcCoreModelExamples >> commitFileWithoutRepository [
+	<gtExample>
+	<return: #JcCoreCommitFile>
+	| run commit requests |
+	requests := 0.
+	run := JcCoreRun
+			client: (JcCoreClient new
+					baseUrl: 'https://jenkins.example/';
+					responseProvider: [ :url | requests := requests + 1 ];
+					yourself)
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					yourself).
+	commit := JcCoreCommit
+			run: run
+			rawData: (Dictionary new
+					at: 'paths'
+						put: {Dictionary new
+									at: 'file' put: 'a.txt';
+									yourself};
+					yourself).
+	self assert: commit files first patch isNil.
+	self assert: requests equals: 0.
+	self assert: (commit files first patchText asString beginsWith: 'No diff').
+	^ commit files first
+]
+
+{ #category : #examples }
 JcCoreModelExamples >> commitRepositoryNames [
 	<gtExample>
 	<return: #JcCoreCommit>

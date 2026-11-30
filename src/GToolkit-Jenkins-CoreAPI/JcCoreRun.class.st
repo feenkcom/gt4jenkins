@@ -17,7 +17,8 @@ Class {
 		'stageTreeAvailable',
 		'problematicTests',
 		'suiteDetails',
-		'testSuites'
+		'testSuites',
+		'commits'
 	],
 	#category : #'GToolkit-Jenkins-CoreAPI'
 }
@@ -113,7 +114,13 @@ JcCoreRun >> client: aClient jobNames: names rawData: aDictionary [
 	problematicTests := nil.
 	suiteDetails := nil.
 	testSuites := nil.
+	commits := nil.
 	^ self
+]
+
+{ #category : #accessing }
+JcCoreRun >> commits [
+	^ commits ifNil: [ self refreshCommits ]
 ]
 
 { #category : #details }
@@ -197,6 +204,34 @@ JcCoreRun >> gtArtifactsFor: aView [
 		column: 'Path' text: [ :artifact | artifact path ];
 		column: 'File' text: [ :artifact | artifact name ];
 		column: 'Download URL' text: [ :artifact | artifact url ifNil: [ '' ] ]
+]
+
+{ #category : #views }
+JcCoreRun >> gtCommitsFor: aView [
+	<gtView>
+	^ aView columnedList
+		title: 'Commits';
+		question: 'Which commits did Jenkins pick up in this build?';
+		priority: 53;
+		items: [ self commits ];
+		column: 'Commit'
+			text: [ :each | each shortId ]
+			width: 80;
+		column: 'Message' text: [ :each | each summary ];
+		column: 'Author'
+			text: [ :each | each authorName ]
+			width: 140;
+		column: 'Time'
+			text: [ :each | 
+				each timestamp
+					ifNil: [ '' ]
+					ifNotNil: [ :t | t asDate printString , ' ' , t asTime print24 ] ]
+			width: 150;
+		actionButtonIcon: BrGlamorousVectorIcons refresh
+			tooltip: 'Refresh commits'
+			action: [ :button :tab | 
+				self refreshCommits.
+				tab viewContentElement phlow update ]
 ]
 
 { #category : #'gt - views' }
@@ -393,6 +428,30 @@ JcCoreRun >> queuedReason [
 { #category : #accessing }
 JcCoreRun >> rawData [
 	^ rawData
+]
+
+{ #category : #accessing }
+JcCoreRun >> refreshCommits [
+	| path response |
+	self isQueued
+		ifTrue: [ commits := #().
+			^ commits ].
+	path := client jobPathSegmentsForNames: jobNames.
+	path add: self number asString.
+	path add: 'api'.
+	path add: 'json'.
+	response := [ client
+			getJsonAtPathSegments: path
+			tree: 'changeSets[kind,items[commitId,msg,author[fullName],timestamp,paths[file,editType]]]' ]
+			on: ZnHttpUnsuccessful
+			do: [ :error | error response code = 404 ifTrue: [ Dictionary new ] ifFalse: [ error pass ] ].
+	commits := ((response ifNil: [ Dictionary new ])
+			at: 'changeSets'
+			ifAbsent: [ #() ])
+			flatCollect: [ :changeSet | 
+				(changeSet at: 'items' ifAbsent: [ #() ])
+					collect: [ :each | JcCoreCommit run: self rawData: each ] ].
+	^ commits asArray
 ]
 
 { #category : #accessing }

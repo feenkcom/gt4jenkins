@@ -945,6 +945,62 @@ JcCoreModelExamples >> reportRunLoggingTo: aLog [
 				yourself)
 ]
 
+{ #category : #examples }
+JcCoreModelExamples >> runCommits [
+	<gtExample>
+	<return: #JcCoreRun>
+	| client run requests commit |
+	requests := OrderedCollection new.
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	client
+		responseProvider: [ :url | 
+			requests add: url asString.
+			'{"changeSets":[{"kind":"git","items":[{"commitId":"9f18566a1a36e1464a9afed8b5a10a12fd956f78","msg":"Fix link\nMore details","author":{"fullName":"Jane Doe"},"timestamp":1796050578000,"paths":[{"editType":"edit","file":"a.lepiter"}]}]}]}' ].
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					at: 'building' put: false;
+					yourself).
+	self assert: run commits size equals: 1.
+	self assert: run commits == run commits.
+	self assert: requests size equals: 1.
+	self assert: (requests first includesSubstring: 'changeSets').
+	commit := run commits first.
+	self assert: commit shortId equals: '9f18566a'.
+	self assert: commit summary equals: 'Fix link'.
+	self assert: commit authorName equals: 'Jane Doe'.
+	self assert: commit timestamp asUnixTime equals: 1796050578.
+	self assert: commit paths size equals: 1.
+	self assert: (commit webUrl endsWith: '/7/changes').
+	self assert: commit gtDisplayString equals: '9f18566a Fix link'.
+	^ run
+]
+
+{ #category : #examples }
+JcCoreModelExamples >> runWithoutCommits [
+	<gtExample>
+	<return: #JcCoreRun>
+	| client run |
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	client responseProvider: [ :url | '{"changeSets":[]}' ].
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					yourself).
+	self assert: run commits isEmpty.
+	client
+		responseProvider: [ :url | (ZnHttpUnsuccessful response: (ZnResponse notFound: url)) signal ].
+	run refreshCommits.
+	self assert: run commits isEmpty.
+	^ run
+]
+
 { #category : #builds }
 JcCoreModelExamples >> runningBuildDurationSinceStart [
 	<gtExample>

@@ -8,7 +8,8 @@ Class {
 	#classTraits : 'TJcCoreWebResource classTrait',
 	#instVars : [
 		'run',
-		'rawData'
+		'rawData',
+		'repositoryUrl'
 	],
 	#category : #'GToolkit-Jenkins-CoreAPI'
 }
@@ -16,6 +17,13 @@ Class {
 { #category : #'instance creation' }
 JcCoreCommit class >> run: aRun rawData: aDictionary [
 	^ self new run: aRun rawData: aDictionary
+]
+
+{ #category : #'instance creation' }
+JcCoreCommit class >> run: aRun rawData: aDictionary repositoryUrl: aString [
+	^ (self run: aRun rawData: aDictionary)
+		repositoryUrl: aString;
+		yourself
 ]
 
 { #category : #accessing }
@@ -36,6 +44,16 @@ JcCoreCommit >> gtDisplayOn: aStream [
 		nextPutAll: self shortId;
 		nextPutAll: ' ';
 		nextPutAll: self summary
+]
+
+{ #category : #views }
+JcCoreCommit >> gtMessageFor: aView [
+	<gtView>
+	^ aView textEditor
+		title: 'Message';
+		priority: 5;
+		glamorousRegularFont;
+		text: [ self message asRopedText ]
 ]
 
 { #category : #views }
@@ -77,6 +95,26 @@ JcCoreCommit >> rawData [
 ]
 
 { #category : #accessing }
+JcCoreCommit >> repositoryName [
+	| path |
+	repositoryUrl isEmptyOrNil ifTrue: [ ^ '' ].
+	path := (repositoryUrl includesSubstring: '://')
+			ifTrue: [ ((repositoryUrl copyAfter: $:) allButFirst: 2) copyAfter: $/ ]
+			ifFalse: [ repositoryUrl copyAfter: $: ].
+	^ (path endsWith: '.git') ifTrue: [ path allButLast: 4 ] ifFalse: [ path ]
+]
+
+{ #category : #accessing }
+JcCoreCommit >> repositoryUrl [
+	^ repositoryUrl
+]
+
+{ #category : #accessing }
+JcCoreCommit >> repositoryUrl: aString [
+	repositoryUrl := aString
+]
+
+{ #category : #accessing }
 JcCoreCommit >> run [
 	^ run
 ]
@@ -105,5 +143,7 @@ JcCoreCommit >> timestamp [
 
 { #category : #accessing }
 JcCoreCommit >> webUrl [
-	^ run webUrl , 'changes'
+	^ (repositoryUrl notNil and: [ repositoryUrl includesSubstring: 'github.com' ])
+		ifTrue: [ 'https://github.com/' , self repositoryName , '/commit/' , self commitId ]
+		ifFalse: [ run webUrl , 'changes' ]
 ]

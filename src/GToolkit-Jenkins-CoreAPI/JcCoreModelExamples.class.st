@@ -355,6 +355,36 @@ JcCoreModelExamples >> buildsCachedUntilRefresh [
 ]
 
 { #category : #examples }
+JcCoreModelExamples >> commitRepositoryNames [
+	<gtExample>
+	<return: #JcCoreCommit>
+	| run commit client |
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					yourself).
+	commit := JcCoreCommit
+			run: run
+			rawData: (Dictionary new
+					at: 'commitId' put: 'abcdef123456';
+					at: 'msg' put: 'Subject';
+					yourself)
+			repositoryUrl: 'https://github.com/feenkcom/gt4jenkins.git'.
+	self assert: commit repositoryName equals: 'feenkcom/gt4jenkins'.
+	commit repositoryUrl: 'git@host.example:team/repo'.
+	self assert: commit repositoryName equals: 'team/repo'.
+	self assert: (commit webUrl endsWith: '/7/changes').
+	commit repositoryUrl: nil.
+	self assert: commit repositoryName equals: ''.
+	self assert: commit message equals: 'Subject'.
+	^ commit
+]
+
+{ #category : #examples }
 JcCoreModelExamples >> emptyBuildsSurviveFailedRefresh [
 	<gtExample>
 	| client job requests cached |
@@ -956,7 +986,7 @@ JcCoreModelExamples >> runCommits [
 	client
 		responseProvider: [ :url | 
 			requests add: url asString.
-			'{"changeSets":[{"kind":"git","items":[{"commitId":"9f18566a1a36e1464a9afed8b5a10a12fd956f78","msg":"Fix link\nMore details","author":{"fullName":"Jane Doe"},"timestamp":1796050578000,"paths":[{"editType":"edit","file":"a.lepiter"}]}]}]}' ].
+			'{"actions":[{},{"remoteUrls":["git@github.com:feenkcom/other.git"],"lastBuiltRevision":{"SHA1":"0000"}},{"remoteUrls":["git@github.com:feenkcom/gtoolkit.git"],"lastBuiltRevision":{"SHA1":"9f18566a1a36e1464a9afed8b5a10a12fd956f78"}}],"changeSets":[{"kind":"git","items":[{"commitId":"9f18566a1a36e1464a9afed8b5a10a12fd956f78","msg":"Fix link\nMore details","author":{"fullName":"Jane Doe"},"timestamp":1796050578000,"paths":[{"editType":"edit","file":"a.lepiter"}]}]}]}' ].
 	run := JcCoreRun
 			client: client
 			jobNames: #('main')
@@ -971,10 +1001,14 @@ JcCoreModelExamples >> runCommits [
 	commit := run commits first.
 	self assert: commit shortId equals: '9f18566a'.
 	self assert: commit summary equals: 'Fix link'.
+	self assert: commit message lines equals: #('Fix link' 'More details').
 	self assert: commit authorName equals: 'Jane Doe'.
+	self assert: commit repositoryName equals: 'feenkcom/gtoolkit'.
 	self assert: commit timestamp asUnixTime equals: 1796050578.
 	self assert: commit paths size equals: 1.
-	self assert: (commit webUrl endsWith: '/7/changes').
+	self
+		assert: commit webUrl
+		equals: 'https://github.com/feenkcom/gtoolkit/commit/9f18566a1a36e1464a9afed8b5a10a12fd956f78'.
 	self assert: commit gtDisplayString equals: '9f18566a Fix link'.
 	^ run
 ]

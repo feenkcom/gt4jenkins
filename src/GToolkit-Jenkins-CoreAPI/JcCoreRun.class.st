@@ -217,6 +217,9 @@ JcCoreRun >> gtCommitsFor: aView [
 		column: 'Commit'
 			text: [ :each | each shortId ]
 			width: 80;
+		column: 'Repository'
+			text: [ :each | each repositoryName ]
+			width: 160;
 		column: 'Message' text: [ :each | each summary ];
 		column: 'Author'
 			text: [ :each | each authorName ]
@@ -432,7 +435,7 @@ JcCoreRun >> rawData [
 
 { #category : #accessing }
 JcCoreRun >> refreshCommits [
-	| path response |
+	| path response buildDataActions |
 	self isQueued
 		ifTrue: [ commits := #().
 			^ commits ].
@@ -442,15 +445,25 @@ JcCoreRun >> refreshCommits [
 	path add: 'json'.
 	response := [ client
 			getJsonAtPathSegments: path
-			tree: 'changeSets[kind,items[commitId,msg,author[fullName],timestamp,paths[file,editType]]]' ]
+			tree: 'actions[remoteUrls,lastBuiltRevision[SHA1]],changeSets[kind,items[commitId,msg,author[fullName],timestamp,paths[file,editType]]]' ]
 			on: ZnHttpUnsuccessful
 			do: [ :error | error response code = 404 ifTrue: [ Dictionary new ] ifFalse: [ error pass ] ].
-	commits := ((response ifNil: [ Dictionary new ])
-			at: 'changeSets'
-			ifAbsent: [ #() ])
+	response := response ifNil: [ Dictionary new ].
+	buildDataActions := (response at: 'actions' ifAbsent: [ #() ])
+			select: [ :each | each includesKey: 'remoteUrls' ].
+	commits := (response at: 'changeSets' ifAbsent: [ #() ])
 			flatCollect: [ :changeSet | 
-				(changeSet at: 'items' ifAbsent: [ #() ])
-					collect: [ :each | JcCoreCommit run: self rawData: each ] ].
+				| items url |
+				items := changeSet at: 'items' ifAbsent: [ #() ].
+				url := self
+						repositoryUrlIn: buildDataActions
+						forCommitIds: (items collect: [ :each | each at: 'commitId' ifAbsent: [ '' ] ]).
+				items
+					collect: [ :each | 
+						JcCoreCommit
+							run: self
+							rawData: each
+							repositoryUrl: url ] ].
 	^ commits asArray
 ]
 
@@ -551,6 +564,24 @@ JcCoreRun >> refreshTestSuites [
 	testSuites := ((response at: 'suites' ifAbsent: [ #() ])
 			collect: [ :each | JcCoreTestSuite run: self rawData: each ]) asArray.
 	^ testSuites
+]
+
+{ #category : #accessing }
+JcCoreRun >> repositoryUrlIn: buildDataActions forCommitIds: commitIds [
+	^ buildDataActions
+		detect: [ :each | 
+			commitIds
+				includes: (((each at: 'lastBuiltRevision' ifAbsent: [ nil ]) ifNil: [ Dictionary new ])
+						at: 'SHA1'
+						ifAbsent: [ nil ]) ]
+		ifFound: [ :each | 
+			(each at: 'remoteUrls' ifAbsent: [ #() ])
+				ifEmpty: [ nil ]
+				ifNotEmpty: [ :urls | urls first ] ]
+		ifNone: [ buildDataActions size = 1
+				ifTrue: [ (buildDataActions first at: 'remoteUrls' ifAbsent: [ #() ])
+						ifEmpty: [ nil ]
+						ifNotEmpty: [ :urls | urls first ] ] ]
 ]
 
 { #category : #accessing }

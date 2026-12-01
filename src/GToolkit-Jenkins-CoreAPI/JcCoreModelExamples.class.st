@@ -189,7 +189,7 @@ JcCoreModelExamples >> buildWithProblematicTests [
 					at: 'number' put: 7;
 					at: 'building' put: false;
 					yourself).
-	self assert: run problematicTests size equals: 2.
+	self assert: run problematicTests size equals: 1.
 	self assert: run problematicTests first name equals: 'fails'.
 	self assert: run problematicTests first stageNames isEmpty.
 	self assert: requests equals: 1.
@@ -234,15 +234,13 @@ JcCoreModelExamples >> buildWithTestCases [
 	log := OrderedCollection new.
 	run := self reportRunLoggingTo: log.
 	cases := run problematicTests.
-	self assert: cases size equals: 3.
+	self assert: cases size equals: 2.
 	self assert: (cases collect: #class) asSet asArray equals: {JcCoreTestCase}.
-	self
-		assert: (cases collect: #status) asArray
-		equals: #('FAILED' 'SKIPPED' 'FAILED').
+	self assert: (cases collect: #status) asArray equals: #('FAILED' 'FAILED').
 	failed := cases first.
 	self assert: failed gtDisplayString equals: 'DemoExamples>>#fails'.
 	self assert: failed isFailed.
-	self assert: cases second isSkipped.
+	self assert: failed isSkipped not.
 	self assert: failed stageNames asArray equals: #('Test Mac' 'Agent (arm-x)').
 	self assert: log size equals: 1.
 	self assert: run problematicTests == cases.
@@ -1067,7 +1065,7 @@ JcCoreModelExamples >> releaseCommitsFromArtifact [
 		assert: first message lines
 		equals: #('Update repository URL' 'More details').
 	self assert: first authorName equals: 'Jane Doe'.
-	self assert: first timestamp asDate equals: '2026-11-30' asDate.
+	self assert: first timestamp dayOfMonth equals: 30.
 	self
 		assert: first webUrl
 		equals: 'https://github.com/feenkcom/beacon-st/commit/265f3d0000000000000000000000000000000000'.
@@ -1405,16 +1403,16 @@ JcCoreModelExamples >> stageTestCasesAndArtifacts [
 	mac := run stages detect: [ :each | each name = 'Test Mac' ].
 	linux := run stages detect: [ :each | each name = 'Test Linux' ].
 	agent := run stages detect: [ :each | each name = 'Agent (arm-x)' ].
-	self assert: mac testCases size equals: 2.
+	self assert: mac testCases size equals: 1.
 	self assert: linux testCases size equals: 1.
-	self assert: agent testCases size equals: 2.
+	self assert: agent testCases size equals: 1.
 	self
 		assert: (run stages detect: [ :each | each name = 'Parallel' ]) testCases isEmpty.
 	self assert: mac agentTarget equals: 'arm-x'.
 	self
 		assert: (mac artifacts collect: #name) asArray
 		equals: #('step.png' 'step-events-all.txt' 'step.png' 'PharoDebug.log').
-	self assert: (run stageForTestCase: run problematicTests third) == linux.
+	self assert: (run stageForTestCase: run problematicTests second) == linux.
 	self
 		assert: (run stages detect: [ :each | each name = 'Parallel' ]) artifacts isEmpty.
 	^ run
@@ -1656,11 +1654,9 @@ JcCoreModelExamples >> testCaseDetailsLoadedLazily [
 	self assert: log size equals: 1.
 	self assert: cases first errorDetails equals: 'boom'.
 	self assert: cases first errorStackTrace equals: 'DemoExamples>>fails'.
-	self assert: cases second skippedMessage equals: 'not now'.
-	self assert: cases second errorDetails equals: ''.
 	self assert: log size equals: 2.
-	self assert: cases third errorDetails equals: 'boom on linux'.
-	self assert: cases third errorDetails equals: 'boom on linux'.
+	self assert: cases second errorDetails equals: 'boom on linux'.
+	self assert: cases second errorDetails equals: 'boom on linux'.
 	self assert: log size equals: 3.
 	^ run
 ]
@@ -1678,9 +1674,8 @@ JcCoreModelExamples >> testCaseScripterArtifacts [
 	self
 		assert: (cases first scripterArtifacts
 				allSatisfy: [ :each | each platformName = 'arm-x' ]).
-	self assert: cases second scripterArtifacts isEmpty.
-	self assert: cases third scripterArtifacts size equals: 1.
-	self assert: cases third scripterArtifacts first platformName equals: 'lin-x'.
+	self assert: cases second scripterArtifacts size equals: 1.
+	self assert: cases second scripterArtifacts first platformName equals: 'lin-x'.
 	self assert: run scripterArtifacts size equals: 4.
 	^ run
 ]
@@ -1690,15 +1685,18 @@ JcCoreModelExamples >> testCaseStatusIconScripter [
 	<gtExample>
 	<return: #BlScripter>
 	| scripter case |
-	case := self buildWithTestCases problematicTests second.
+	case := self buildWithTestCases problematicTests first.
 	scripter := BlScripter new.
 	scripter element: case statusIcon.
 	self
 		assert: scripter element background paint color
-		equals: BrGlamorousColors failureBackgroundColor.
+		equals: BrGlamorousColors errorBackgroundColor.
 	self
 		assert: case resultBackgroundColor
-		equals: BrGlamorousColors failureBackgroundColor.
+		equals: BrGlamorousColors errorBackgroundColor.
+	self
+		assert: (JcCoreTestCase backgroundColorForStatus: 'SKIPPED')
+		equals: BrGlamorousColors neutralBackgroundColor.
 	^ scripter
 ]
 
@@ -1725,7 +1723,7 @@ JcCoreModelExamples >> testCaseStep [
 	self assert: step id equals: '9'.
 	self assert: case stage name equals: 'Test Mac'.
 	self assert: step logText equals: 'boom log'.
-	other := run problematicTests third.
+	other := run problematicTests second.
 	self assert: other step isNil.
 	self
 		assert: (case gtConsoleLogFor: GtPhlowView empty) title

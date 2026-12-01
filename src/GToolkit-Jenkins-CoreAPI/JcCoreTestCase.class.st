@@ -20,13 +20,13 @@ JcCoreTestCase class >> backgroundColorForStatus: aStatus [
 	aStatus = 'FIXED' ifTrue: [ ^ BrGlamorousColors successBackgroundColor ].
 	(#('FAILED' 'REGRESSION') includes: aStatus)
 		ifTrue: [ ^ BrGlamorousColors errorBackgroundColor ].
-	aStatus = 'SKIPPED' ifTrue: [ ^ BrGlamorousColors failureBackgroundColor ].
+	aStatus = 'SKIPPED' ifTrue: [ ^ BrGlamorousColors neutralBackgroundColor ].
 	^ BrGlamorousColors neutralBackgroundColor
 ]
 
 { #category : #accessing }
 JcCoreTestCase class >> problematicStatuses [
-	^ #('FAILED' 'REGRESSION' 'SKIPPED')
+	^ #('FAILED' 'REGRESSION')
 ]
 
 { #category : #'instance creation' }

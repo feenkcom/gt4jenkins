@@ -34,7 +34,7 @@ JcArtifact >> download [
 { #category : #accessing }
 JcArtifact >> downloadable [
 	<return: #Boolean>
-	^ (self atPath: #(downloadable)) ifNil: [ false ]
+	^ (self atPath: #('downloadable')) ifNil: [ false ]
 ]
 
 { #category : #'gt - extensions' }
@@ -82,12 +82,12 @@ JcArtifact >> isPharoDebugLog [
 
 { #category : #accessing }
 JcArtifact >> name [
-	^ self atPath: #(name)
+	^ self atPath: #('name')
 ]
 
 { #category : #accessing }
 JcArtifact >> path [
-	^ self atPath: #(path)
+	^ self atPath: #('path')
 ]
 
 { #category : #printing }
@@ -102,5 +102,5 @@ JcArtifact >> printOn: aStream [
 
 { #category : #accessing }
 JcArtifact >> url [
-	^ self atPath: #(url)
+	^ self atPath: #('url')
 ]

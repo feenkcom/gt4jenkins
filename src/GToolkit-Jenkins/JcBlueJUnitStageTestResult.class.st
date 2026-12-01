@@ -12,7 +12,7 @@ JcBlueJUnitStageTestResult >> allCases [
 { #category : #accessing }
 JcBlueJUnitStageTestResult >> duration [
 	^ self
-		atPath: #(duration)
+		atPath: #('duration')
 		ifPresent: #yourself
 		ifAbsent: [ nil ]
 ]

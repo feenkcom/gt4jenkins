@@ -51,7 +51,7 @@ JcPipelineRun >> artifacts [
 
 { #category : #accessing }
 JcPipelineRun >> artifactsUrl [
-	^ self atPath: #(_links artifacts href)
+	^ self atPath: #('_links' 'artifacts' 'href')
 ]
 
 { #category : #accessing }

@@ -17,7 +17,9 @@ Class {
 		'stageTreeAvailable',
 		'problematicTests',
 		'suiteDetails',
-		'testSuites'
+		'testSuites',
+		'commits',
+		'releaseCommits'
 	],
 	#category : #'GToolkit-Jenkins-CoreAPI'
 }
@@ -113,7 +115,14 @@ JcCoreRun >> client: aClient jobNames: names rawData: aDictionary [
 	problematicTests := nil.
 	suiteDetails := nil.
 	testSuites := nil.
+	commits := nil.
+	releaseCommits := nil.
 	^ self
+]
+
+{ #category : #accessing }
+JcCoreRun >> commits [
+	^ commits ifNil: [ self refreshCommits ]
 ]
 
 { #category : #details }
@@ -199,6 +208,37 @@ JcCoreRun >> gtArtifactsFor: aView [
 		column: 'Download URL' text: [ :artifact | artifact url ifNil: [ '' ] ]
 ]
 
+{ #category : #views }
+JcCoreRun >> gtCommitsFor: aView [
+	<gtView>
+	^ aView columnedList
+		title: 'Commits';
+		question: 'Which commits did Jenkins pick up in this build?';
+		priority: 53;
+		items: [ self commits ];
+		column: 'Commit'
+			text: [ :each | each shortId ]
+			width: 80;
+		column: 'Repository'
+			text: [ :each | each repositoryName ]
+			width: 160;
+		column: 'Message' text: [ :each | each summary ];
+		column: 'Author'
+			text: [ :each | each authorName ]
+			width: 140;
+		column: 'Time'
+			text: [ :each | 
+				each timestamp
+					ifNil: [ '' ]
+					ifNotNil: [ :t | t asDate printString , ' ' , t asTime print24 ] ]
+			width: 150;
+		actionButtonIcon: BrGlamorousVectorIcons refresh
+			tooltip: 'Refresh commits'
+			action: [ :button :tab | 
+				self refreshCommits.
+				tab viewContentElement phlow update ]
+]
+
 { #category : #'gt - views' }
 JcCoreRun >> gtDetailsFor: aView [
 	<gtView>
@@ -248,6 +288,37 @@ JcCoreRun >> gtRawDataFor: aView [
 		priority: 90;
 		object: [ self rawData ];
 		view: #gtTreeFor:context:
+]
+
+{ #category : #views }
+JcCoreRun >> gtReleaseCommitsFor: aView [
+	<gtView>
+	^ aView columnedList
+		title: 'Release commits';
+		question: 'Which commits of all repositories did this release build find as new?';
+		priority: 54;
+		items: [ self releaseCommits ];
+		column: 'Commit'
+			text: [ :each | each shortId ]
+			width: 80;
+		column: 'Repository'
+			text: [ :each | each repositoryName ]
+			width: 160;
+		column: 'Message' text: [ :each | each summary ];
+		column: 'Author'
+			text: [ :each | each authorName ]
+			width: 140;
+		column: 'Time'
+			text: [ :each | 
+				each timestamp
+					ifNil: [ '' ]
+					ifNotNil: [ :t | t asDate printString , ' ' , t asTime print24 ] ]
+			width: 150;
+		actionButtonIcon: BrGlamorousVectorIcons refresh
+			tooltip: 'Refresh release commits'
+			action: [ :button :tab | 
+				self refreshReleaseCommits.
+				tab viewContentElement phlow update ]
 ]
 
 { #category : #views }
@@ -396,6 +467,40 @@ JcCoreRun >> rawData [
 ]
 
 { #category : #accessing }
+JcCoreRun >> refreshCommits [
+	| path response buildDataActions |
+	self isQueued
+		ifTrue: [ commits := #().
+			^ commits ].
+	path := client jobPathSegmentsForNames: jobNames.
+	path add: self number asString.
+	path add: 'api'.
+	path add: 'json'.
+	response := [ client
+			getJsonAtPathSegments: path
+			tree: 'actions[remoteUrls,lastBuiltRevision[SHA1]],changeSets[kind,items[commitId,msg,author[fullName],timestamp,paths[file,editType]]]' ]
+			on: ZnHttpUnsuccessful
+			do: [ :error | error response code = 404 ifTrue: [ Dictionary new ] ifFalse: [ error pass ] ].
+	response := response ifNil: [ Dictionary new ].
+	buildDataActions := (response at: 'actions' ifAbsent: [ #() ])
+			select: [ :each | each includesKey: 'remoteUrls' ].
+	commits := (response at: 'changeSets' ifAbsent: [ #() ])
+			flatCollect: [ :changeSet | 
+				| items url |
+				items := changeSet at: 'items' ifAbsent: [ #() ].
+				url := self
+						repositoryUrlIn: buildDataActions
+						forCommitIds: (items collect: [ :each | each at: 'commitId' ifAbsent: [ '' ] ]).
+				items
+					collect: [ :each | 
+						JcCoreCommit
+							run: self
+							rawData: each
+							repositoryUrl: url ] ].
+	^ commits asArray
+]
+
+{ #category : #accessing }
 JcCoreRun >> refreshProblematicTests [
 	| path response suites newTests |
 	suiteDetails := Dictionary new.
@@ -432,6 +537,22 @@ JcCoreRun >> refreshProblematicTests [
 										rawData: each) ] ] ].
 	problematicTests := newTests asArray.
 	^ problematicTests
+]
+
+{ #category : #accessing }
+JcCoreRun >> refreshReleaseCommits [
+	| json |
+	json := self releaseCommitsArtifact ifNotNil: [ :artifact | artifact data ].
+	releaseCommits := json isEmptyOrNil
+			ifTrue: [ #() ]
+			ifFalse: [ ((NeoJSONReader fromString: json) at: 'commits' ifAbsent: [ #() ])
+					collect: [ :each | 
+						JcCoreReleaseCommit
+							run: self
+							rawData: each
+							repositoryUrl: (each at: 'repositoryUrl' ifAbsent: [ nil ]) ]
+					as: Array ].
+	^ releaseCommits
 ]
 
 { #category : #accessing }
@@ -492,6 +613,41 @@ JcCoreRun >> refreshTestSuites [
 	testSuites := ((response at: 'suites' ifAbsent: [ #() ])
 			collect: [ :each | JcCoreTestSuite run: self rawData: each ]) asArray.
 	^ testSuites
+]
+
+{ #category : #accessing }
+JcCoreRun >> releaseCommits [
+	"The commits that the release found as new in all its repositories, in release order. Empty if the build did not compute them."
+
+	^ releaseCommits ifNil: [ self refreshReleaseCommits ]
+]
+
+{ #category : #accessing }
+JcCoreRun >> releaseCommitsArtifact [
+	"The file with the new commits of all repositories of the release, written by the release build. It is missing for builds that did not compute them."
+
+	^ self isQueued
+		ifFalse: [ self artifacts
+				detect: [ :each | each path = 'gt-releaser/newcommits.json' ]
+				ifNone: [ nil ] ]
+]
+
+{ #category : #accessing }
+JcCoreRun >> repositoryUrlIn: buildDataActions forCommitIds: commitIds [
+	^ buildDataActions
+		detect: [ :each | 
+			commitIds
+				includes: (((each at: 'lastBuiltRevision' ifAbsent: [ nil ]) ifNil: [ Dictionary new ])
+						at: 'SHA1'
+						ifAbsent: [ nil ]) ]
+		ifFound: [ :each | 
+			(each at: 'remoteUrls' ifAbsent: [ #() ])
+				ifEmpty: [ nil ]
+				ifNotEmpty: [ :urls | urls first ] ]
+		ifNone: [ buildDataActions size = 1
+				ifTrue: [ (buildDataActions first at: 'remoteUrls' ifAbsent: [ #() ])
+						ifEmpty: [ nil ]
+						ifNotEmpty: [ :urls | urls first ] ] ]
 ]
 
 { #category : #accessing }

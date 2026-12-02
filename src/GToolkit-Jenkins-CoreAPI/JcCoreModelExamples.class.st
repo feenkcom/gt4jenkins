@@ -189,7 +189,7 @@ JcCoreModelExamples >> buildWithProblematicTests [
 					at: 'number' put: 7;
 					at: 'building' put: false;
 					yourself).
-	self assert: run problematicTests size equals: 2.
+	self assert: run problematicTests size equals: 1.
 	self assert: run problematicTests first name equals: 'fails'.
 	self assert: run problematicTests first stageNames isEmpty.
 	self assert: requests equals: 1.
@@ -234,15 +234,13 @@ JcCoreModelExamples >> buildWithTestCases [
 	log := OrderedCollection new.
 	run := self reportRunLoggingTo: log.
 	cases := run problematicTests.
-	self assert: cases size equals: 3.
+	self assert: cases size equals: 2.
 	self assert: (cases collect: #class) asSet asArray equals: {JcCoreTestCase}.
-	self
-		assert: (cases collect: #status) asArray
-		equals: #('FAILED' 'SKIPPED' 'FAILED').
+	self assert: (cases collect: #status) asArray equals: #('FAILED' 'FAILED').
 	failed := cases first.
 	self assert: failed gtDisplayString equals: 'DemoExamples>>#fails'.
 	self assert: failed isFailed.
-	self assert: cases second isSkipped.
+	self assert: failed isSkipped not.
 	self assert: failed stageNames asArray equals: #('Test Mac' 'Agent (arm-x)').
 	self assert: log size equals: 1.
 	self assert: run problematicTests == cases.
@@ -352,6 +350,119 @@ JcCoreModelExamples >> buildsCachedUntilRefresh [
 	self assert: job builds == refreshed.
 	self assert: requests equals: 2.
 	^ job
+]
+
+{ #category : #examples }
+JcCoreModelExamples >> commitFileDiffs [
+	<gtExample>
+	<return: #JcCoreCommit>
+	| client run commit requests file text |
+	requests := OrderedCollection new.
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	client
+		responseProvider: [ :url | 
+			requests add: url asString.
+			'{"files":[{"filename":"a.txt","patch":"@@ -1,2 +1,2 @@\n same\n-old\n+new"},{"filename":"b.png"}]}' ].
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					yourself).
+	commit := JcCoreCommit
+			run: run
+			rawData: (Dictionary new
+					at: 'commitId' put: 'abcdef123456';
+					at: 'paths'
+						put: {Dictionary new
+									at: 'file' put: 'a.txt';
+									at: 'editType' put: 'edit';
+									yourself.
+								Dictionary new
+									at: 'file' put: 'b.png';
+									at: 'editType' put: 'add';
+									yourself};
+					yourself)
+			repositoryUrl: 'git@github.com:feenkcom/gtoolkit.git'.
+	self assert: commit files size equals: 2.
+	self assert: commit files first class equals: JcCoreCommitFile.
+	self assert: requests isEmpty.
+	file := commit files first.
+	self assert: file gtDisplayString equals: 'edit a.txt'.
+	self assert: (file patch beginsWith: '@@').
+	self
+		assert: requests asArray
+		equals: #('https://api.github.com/repos/feenkcom/gtoolkit/commits/abcdef123456').
+	text := file patchText.
+	self assert: text asString equals: file patch.
+	self assert: (text attributesAt: text size) isEmpty not.
+	self assert: commit files last patch isNil.
+	self assert: commit files last patchText asString isString.
+	self assert: requests size equals: 1.
+	self
+		assert: (file gtDiffFor: GtPhlowEmptyView new) class
+		equals: GtPhlowTextEditorView.
+	^ commit
+]
+
+{ #category : #examples }
+JcCoreModelExamples >> commitFileWithoutRepository [
+	<gtExample>
+	<return: #JcCoreCommitFile>
+	| run commit requests |
+	requests := 0.
+	run := JcCoreRun
+			client: (JcCoreClient new
+					baseUrl: 'https://jenkins.example/';
+					responseProvider: [ :url | requests := requests + 1 ];
+					yourself)
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					yourself).
+	commit := JcCoreCommit
+			run: run
+			rawData: (Dictionary new
+					at: 'paths'
+						put: {Dictionary new
+									at: 'file' put: 'a.txt';
+									yourself};
+					yourself).
+	self assert: commit files first patch isNil.
+	self assert: requests equals: 0.
+	self assert: (commit files first patchText asString beginsWith: 'No diff').
+	^ commit files first
+]
+
+{ #category : #examples }
+JcCoreModelExamples >> commitRepositoryNames [
+	<gtExample>
+	<return: #JcCoreCommit>
+	| run commit client |
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					yourself).
+	commit := JcCoreCommit
+			run: run
+			rawData: (Dictionary new
+					at: 'commitId' put: 'abcdef123456';
+					at: 'msg' put: 'Subject';
+					yourself)
+			repositoryUrl: 'https://github.com/feenkcom/gt4jenkins.git'.
+	self assert: commit repositoryName equals: 'feenkcom/gt4jenkins'.
+	commit repositoryUrl: 'git@host.example:team/repo'.
+	self assert: commit repositoryName equals: 'team/repo'.
+	self assert: (commit webUrl endsWith: '/7/changes').
+	commit repositoryUrl: nil.
+	self assert: commit repositoryName equals: ''.
+	self assert: commit message equals: 'Subject'.
+	^ commit
 ]
 
 { #category : #examples }
@@ -916,6 +1027,91 @@ JcCoreModelExamples >> reinitializeJobClearsBuilds [
 	^ job
 ]
 
+{ #category : #examples }
+JcCoreModelExamples >> releaseCommitsFromArtifact [
+	<gtExample>
+	<return: #JcCoreRun>
+	| client run requests commits first diffView |
+	requests := OrderedCollection new.
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	client
+		responseProvider: [ :url | 
+			requests add: url asString.
+			(url asString includesSubstring: 'tree=artifacts')
+				ifTrue: [ '{"artifacts":[{"fileName":"newcommits.json","relativePath":"gt-releaser/newcommits.json"}]}' ]
+				ifFalse: [ self
+						assert: (url asString endsWith: '/7/artifact/gt-releaser/newcommits.json').
+					'{"version":1,"commits":[{"repository":"feenkcom/beacon-st","repositoryUrl":"https://github.com/feenkcom/beacon-st","id":"265f3d0000000000000000000000000000000000","url":"https://github.com/feenkcom/beacon-st/commit/265f3d0000000000000000000000000000000000","author":"Jane Doe","date":"2026-11-30T11:56:18-03:00","message":"Update repository URL\nMore details","files":[{"path":"src/A.st","editType":"edit","patch":"@@ -1 +1 @@\n-old\n+new"},{"path":"logo.png","editType":"add"},{"path":"big.st","editType":"edit","patch":"@@ -0,0 +1 @@\n+x","patchTruncated":true}]},{"repository":"feenkcom/Bloc","repositoryUrl":"https://github.com/feenkcom/Bloc","id":"2d26f80000000000000000000000000000000000","url":"https://github.com/feenkcom/Bloc/commit/2d26f80000000000000000000000000000000000","author":"John Roe","date":"2026-11-30T10:00:00+01:00","message":"migrate beacon","files":[]}]}' ] ].
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					at: 'building' put: false;
+					yourself).
+	commits := run releaseCommits.
+	self assert: commits size equals: 2.
+	self
+		assert: (commits collect: #class) asSet asArray
+		equals: {JcCoreReleaseCommit}.
+	self assert: run releaseCommits == commits.
+	self assert: requests size equals: 2.
+	first := commits first.
+	self assert: first shortId equals: '265f3d00'.
+	self assert: first repositoryName equals: 'feenkcom/beacon-st'.
+	self assert: first summary equals: 'Update repository URL'.
+	self
+		assert: first message lines
+		equals: #('Update repository URL' 'More details').
+	self assert: first authorName equals: 'Jane Doe'.
+	self assert: first timestamp dayOfMonth equals: 30.
+	self
+		assert: first webUrl
+		equals: 'https://github.com/feenkcom/beacon-st/commit/265f3d0000000000000000000000000000000000'.
+	self assert: commits last repositoryName equals: 'feenkcom/Bloc'.
+	self assert: first files size equals: 3.
+	self assert: first files first class equals: JcCoreCommitFile.
+	self assert: first files first gtDisplayString equals: 'edit src/A.st'.
+	self
+		assert: first files first patch
+		equals: '@@ -1 +1 @@' , String lf , '-old' , String lf , '+new'.
+	self assert: (first files at: 2) patch isNil.
+	self assert: ((first files at: 3) patch endsWith: 'truncated').
+	self assert: requests size equals: 2.
+	diffView := first files first gtDiffFor: GtPhlowEmptyView new.
+	self assert: diffView class equals: GtPhlowTextEditorView.
+	self
+		assert: (run gtReleaseCommitsFor: GtPhlowEmptyView new) class
+		equals: GtPhlowColumnedListView.
+	^ run
+]
+
+{ #category : #examples }
+JcCoreModelExamples >> releaseCommitsWithoutArtifact [
+	<gtExample>
+	<return: #JcCoreRun>
+	| client run requests |
+	requests := 0.
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	client
+		responseProvider: [ :url | 
+			requests := requests + 1.
+			'{"artifacts":[{"fileName":"a.log","relativePath":"logs/a.log"}]}' ].
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					yourself).
+	self assert: run releaseCommits isEmpty.
+	self assert: run releaseCommits isEmpty.
+	self assert: requests equals: 1.
+	self assert: run releaseCommitsArtifact isNil.
+	^ run
+]
+
 { #category : #support }
 JcCoreModelExamples >> reportRunLoggingTo: aLog [
 	| client |
@@ -943,6 +1139,66 @@ JcCoreModelExamples >> reportRunLoggingTo: aLog [
 				at: 'number' put: 7;
 				at: 'building' put: false;
 				yourself)
+]
+
+{ #category : #examples }
+JcCoreModelExamples >> runCommits [
+	<gtExample>
+	<return: #JcCoreRun>
+	| client run requests commit |
+	requests := OrderedCollection new.
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	client
+		responseProvider: [ :url | 
+			requests add: url asString.
+			'{"actions":[{},{"remoteUrls":["git@github.com:feenkcom/other.git"],"lastBuiltRevision":{"SHA1":"0000"}},{"remoteUrls":["git@github.com:feenkcom/gtoolkit.git"],"lastBuiltRevision":{"SHA1":"9f18566a1a36e1464a9afed8b5a10a12fd956f78"}}],"changeSets":[{"kind":"git","items":[{"commitId":"9f18566a1a36e1464a9afed8b5a10a12fd956f78","msg":"Fix link\nMore details","author":{"fullName":"Jane Doe"},"timestamp":1796050578000,"paths":[{"editType":"edit","file":"a.lepiter"}]}]}]}' ].
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					at: 'building' put: false;
+					yourself).
+	self assert: run commits size equals: 1.
+	self assert: run commits == run commits.
+	self assert: requests size equals: 1.
+	self assert: (requests first includesSubstring: 'changeSets').
+	commit := run commits first.
+	self assert: commit shortId equals: '9f18566a'.
+	self assert: commit summary equals: 'Fix link'.
+	self assert: commit message lines equals: #('Fix link' 'More details').
+	self assert: commit authorName equals: 'Jane Doe'.
+	self assert: commit repositoryName equals: 'feenkcom/gtoolkit'.
+	self assert: commit timestamp asUnixTime equals: 1796050578.
+	self assert: commit paths size equals: 1.
+	self
+		assert: commit webUrl
+		equals: 'https://github.com/feenkcom/gtoolkit/commit/9f18566a1a36e1464a9afed8b5a10a12fd956f78'.
+	self assert: commit gtDisplayString equals: '9f18566a Fix link'.
+	^ run
+]
+
+{ #category : #examples }
+JcCoreModelExamples >> runWithoutCommits [
+	<gtExample>
+	<return: #JcCoreRun>
+	| client run |
+	client := JcCoreClient new.
+	client baseUrl: 'https://jenkins.example/'.
+	client responseProvider: [ :url | '{"changeSets":[]}' ].
+	run := JcCoreRun
+			client: client
+			jobNames: #('main')
+			rawData: (Dictionary new
+					at: 'number' put: 7;
+					yourself).
+	self assert: run commits isEmpty.
+	client
+		responseProvider: [ :url | (ZnHttpUnsuccessful response: (ZnResponse notFound: url)) signal ].
+	run refreshCommits.
+	self assert: run commits isEmpty.
+	^ run
 ]
 
 { #category : #builds }
@@ -1147,16 +1403,16 @@ JcCoreModelExamples >> stageTestCasesAndArtifacts [
 	mac := run stages detect: [ :each | each name = 'Test Mac' ].
 	linux := run stages detect: [ :each | each name = 'Test Linux' ].
 	agent := run stages detect: [ :each | each name = 'Agent (arm-x)' ].
-	self assert: mac testCases size equals: 2.
+	self assert: mac testCases size equals: 1.
 	self assert: linux testCases size equals: 1.
-	self assert: agent testCases size equals: 2.
+	self assert: agent testCases size equals: 1.
 	self
 		assert: (run stages detect: [ :each | each name = 'Parallel' ]) testCases isEmpty.
 	self assert: mac agentTarget equals: 'arm-x'.
 	self
 		assert: (mac artifacts collect: #name) asArray
 		equals: #('step.png' 'step-events-all.txt' 'step.png' 'PharoDebug.log').
-	self assert: (run stageForTestCase: run problematicTests third) == linux.
+	self assert: (run stageForTestCase: run problematicTests second) == linux.
 	self
 		assert: (run stages detect: [ :each | each name = 'Parallel' ]) artifacts isEmpty.
 	^ run
@@ -1398,11 +1654,9 @@ JcCoreModelExamples >> testCaseDetailsLoadedLazily [
 	self assert: log size equals: 1.
 	self assert: cases first errorDetails equals: 'boom'.
 	self assert: cases first errorStackTrace equals: 'DemoExamples>>fails'.
-	self assert: cases second skippedMessage equals: 'not now'.
-	self assert: cases second errorDetails equals: ''.
 	self assert: log size equals: 2.
-	self assert: cases third errorDetails equals: 'boom on linux'.
-	self assert: cases third errorDetails equals: 'boom on linux'.
+	self assert: cases second errorDetails equals: 'boom on linux'.
+	self assert: cases second errorDetails equals: 'boom on linux'.
 	self assert: log size equals: 3.
 	^ run
 ]
@@ -1420,9 +1674,8 @@ JcCoreModelExamples >> testCaseScripterArtifacts [
 	self
 		assert: (cases first scripterArtifacts
 				allSatisfy: [ :each | each platformName = 'arm-x' ]).
-	self assert: cases second scripterArtifacts isEmpty.
-	self assert: cases third scripterArtifacts size equals: 1.
-	self assert: cases third scripterArtifacts first platformName equals: 'lin-x'.
+	self assert: cases second scripterArtifacts size equals: 1.
+	self assert: cases second scripterArtifacts first platformName equals: 'lin-x'.
 	self assert: run scripterArtifacts size equals: 4.
 	^ run
 ]
@@ -1432,15 +1685,18 @@ JcCoreModelExamples >> testCaseStatusIconScripter [
 	<gtExample>
 	<return: #BlScripter>
 	| scripter case |
-	case := self buildWithTestCases problematicTests second.
+	case := self buildWithTestCases problematicTests first.
 	scripter := BlScripter new.
 	scripter element: case statusIcon.
 	self
 		assert: scripter element background paint color
-		equals: BrGlamorousColors failureBackgroundColor.
+		equals: BrGlamorousColors errorBackgroundColor.
 	self
 		assert: case resultBackgroundColor
-		equals: BrGlamorousColors failureBackgroundColor.
+		equals: BrGlamorousColors errorBackgroundColor.
+	self
+		assert: (JcCoreTestCase backgroundColorForStatus: 'SKIPPED')
+		equals: BrGlamorousColors neutralBackgroundColor.
 	^ scripter
 ]
 
@@ -1467,7 +1723,7 @@ JcCoreModelExamples >> testCaseStep [
 	self assert: step id equals: '9'.
 	self assert: case stage name equals: 'Test Mac'.
 	self assert: step logText equals: 'boom log'.
-	other := run problematicTests third.
+	other := run problematicTests second.
 	self assert: other step isNil.
 	self
 		assert: (case gtConsoleLogFor: GtPhlowView empty) title

@@ -44,6 +44,21 @@ JcCoreClient >> getAtPathSegments: pathSegments [
 		ifNotNil: [ responseProvider value: url ]
 ]
 
+{ #category : #requests }
+JcCoreClient >> getExternalJsonAtUrl: aString [
+	"Read JSON from another service, such as GitHub. Jenkins credentials are not sent."
+
+	| json |
+	json := responseProvider
+			ifNil: [ ZnClient new
+					enforceHttpSuccess: true;
+					accept: 'application/vnd.github+json';
+					maximumEntitySize: 32 * 1024 * 1024;
+					get: aString ]
+			ifNotNil: [ responseProvider value: aString asZnUrl ].
+	^ NeoJSONReader fromString: json
+]
+
 { #category : #accessing }
 JcCoreClient >> getJsonAtPathSegments: pathSegments [
 	| url json |

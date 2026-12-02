@@ -21,7 +21,7 @@ JcBlueJUnitStageTestCase >> compiledMethod [
 { #category : #accessing }
 JcBlueJUnitStageTestCase >> duration [
 	^ self
-		atPath: #(duration)
+		atPath: #('duration')
 		ifPresent: #yourself
 		ifAbsent: [ nil ]
 ]
@@ -75,7 +75,7 @@ JcBlueJUnitStageTestCase >> shortClassAndMethodName [
 { #category : #accessing }
 JcBlueJUnitStageTestCase >> shortClassName [
 	^ self
-		atPath: #(className)
+		atPath: #('className')
 		ifPresent: [ :aName | ($. split: aName) last ]
 		ifAbsent: [ nil ]
 ]

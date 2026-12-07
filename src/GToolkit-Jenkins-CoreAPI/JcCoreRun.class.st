@@ -55,6 +55,11 @@ JcCoreRun >> artifactContentsFor: anArtifact [
 		do: [ :error | error response code = 404 ifTrue: [ nil ] ifFalse: [ error pass ] ]
 ]
 
+{ #category : #accessing }
+JcCoreRun >> artifactTree [
+	^ JcCoreArtifactTree artifacts: self artifacts
+]
+
 { #category : #artifacts }
 JcCoreRun >> artifactUrlFor: anArtifact [
 	| path url |
@@ -195,17 +200,19 @@ JcCoreRun >> getJsonAtNodeId: aNodeId suffix: aCollection [
 	^ client getJsonAtPathSegments: path
 ]
 
-{ #category : #'gt - views' }
+{ #category : #views }
 JcCoreRun >> gtArtifactsFor: aView [
 	<gtView>
-	^ aView columnedList
+	^ aView columnedTree
 		title: 'Artifacts';
 		question: 'Which files did this Jenkins build archive?';
 		priority: 40;
-		items: [ self artifacts ];
-		column: 'Path' text: [ :artifact | artifact path ];
-		column: 'File' text: [ :artifact | artifact name ];
-		column: 'Download URL' text: [ :artifact | artifact url ifNil: [ '' ] ]
+		items: [ self artifactTree roots ];
+		children: [ :node | node sortedChildren ];
+		column: 'Name' text: [ :node | node name ];
+		column: 'Path' text: [ :node | node path ];
+		column: 'Download URL' text: [ :node | node url ];
+		expandUpTo: 1
 ]
 
 { #category : #views }

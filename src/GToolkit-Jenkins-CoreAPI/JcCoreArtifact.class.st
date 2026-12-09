@@ -89,6 +89,18 @@ JcCoreArtifact >> gtInspectStonActionFor: anAction [
 ]
 
 { #category : #views }
+JcCoreArtifact >> gtStonObjectFor: aView [
+	<gtView>
+	self isSton ifFalse: [ ^ aView empty ].
+	^ aView forward
+		title: 'STON object';
+		question: 'What live view does the deserialized STON object provide?';
+		priority: 20;
+		object: [ self stonObject ];
+		view: #gtLiveFor:
+]
+
+{ #category : #views }
 JcCoreArtifact >> gtViewFor: aView [
 	<gtView>
 	self isImage ifTrue: [ ^ aView empty ].

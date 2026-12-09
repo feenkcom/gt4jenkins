@@ -52,6 +52,25 @@ JcCoreArtifactTreeExamples >> nonStonInspectionActions [
 ]
 
 { #category : #examples }
+JcCoreArtifactTreeExamples >> nonStonObjectViews [
+	<gtExample>
+	| tree fileNode folderNode |
+	tree := self nonStonInspectionActions.
+	fileNode := tree nodeAtPath: 'logs/sample.txt'.
+	folderNode := tree nodeAtPath: 'logs'.
+	self
+		assert: (fileNode artifact gtStonObjectFor: GtPhlowView empty) class
+		equals: GtPhlowEmptyView.
+	self
+		assert: (fileNode gtStonObjectFor: GtPhlowView empty) class
+		equals: GtPhlowEmptyView.
+	self
+		assert: (folderNode gtStonObjectFor: GtPhlowView empty) class
+		equals: GtPhlowEmptyView.
+	^ tree
+]
+
+{ #category : #examples }
 JcCoreArtifactTreeExamples >> runWithNestedArtifacts [
 	<gtExample>
 	| client run |
@@ -105,6 +124,24 @@ JcCoreArtifactTreeExamples >> stonInspectionActions [
 	self assert: nodeAction class equals: GtPhlowButtonAction.
 	self assert: node artifact == artifact.
 	self assert: node artifact stonObject equals: #(1 2 3).
+	^ node
+]
+
+{ #category : #examples }
+JcCoreArtifactTreeExamples >> stonObjectViews [
+	<gtExample>
+	| node artifactView nodeView |
+	node := self stonInspectionActions.
+	artifactView := node artifact gtStonObjectFor: GtPhlowView empty.
+	nodeView := node gtStonObjectFor: GtPhlowView empty.
+	self assert: artifactView class equals: GtPhlowForwarderView.
+	self assert: nodeView class equals: GtPhlowForwarderView.
+	self assert: artifactView title equals: 'STON object'.
+	self assert: nodeView title equals: 'STON object'.
+	self assert: artifactView viewSymbol equals: #gtLiveFor:.
+	self assert: nodeView viewSymbol equals: #gtLiveFor:.
+	self assert: artifactView object value equals: #(1 2 3).
+	self assert: nodeView object value equals: #(1 2 3).
 	^ node
 ]
 

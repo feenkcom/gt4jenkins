@@ -72,6 +72,18 @@ JcCoreArtifactTreeNode >> gtInspectStonActionFor: anAction [
 		action: [ :button | button phlow spawnObject: artifact stonObject ]
 ]
 
+{ #category : #views }
+JcCoreArtifactTreeNode >> gtStonObjectFor: aView [
+	<gtView>
+	(artifact notNil and: [ artifact isSton ]) ifFalse: [ ^ aView empty ].
+	^ aView forward
+		title: 'STON object';
+		question: 'What live view does the deserialized STON object provide?';
+		priority: 20;
+		object: [ artifact stonObject ];
+		view: #gtLiveFor:
+]
+
 { #category : #testing }
 JcCoreArtifactTreeNode >> isFolder [
 	^ artifact isNil

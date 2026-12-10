@@ -78,6 +78,28 @@ JcCoreArtifact >> gtFigureFor: aView [
 		view: #gtFigureFor:
 ]
 
+{ #category : #actions }
+JcCoreArtifact >> gtInspectStonActionFor: anAction [
+	<gtAction>
+	self isSton ifFalse: [ ^ anAction empty ].
+	^ anAction button
+		icon: BrGlamorousVectorIcons inspect;
+		tooltip: 'Inspect STON';
+		action: [ :button | button phlow spawnObject: self stonObject ]
+]
+
+{ #category : #views }
+JcCoreArtifact >> gtStonObjectFor: aView [
+	<gtView>
+	self isSton ifFalse: [ ^ aView empty ].
+	^ aView forward
+		title: 'STON object';
+		question: 'What live view does the deserialized STON object provide?';
+		priority: 20;
+		object: [ self stonObject ];
+		view: #gtLiveFor:
+]
+
 { #category : #views }
 JcCoreArtifact >> gtViewFor: aView [
 	<gtView>
@@ -115,6 +137,11 @@ JcCoreArtifact >> isPharoDebugLog [
 { #category : #testing }
 JcCoreArtifact >> isScripterArtifact [
 	^ self scripterSegments notNil
+]
+
+{ #category : #testing }
+JcCoreArtifact >> isSton [
+	^ self name asLowercase endsWith: '.ston'
 ]
 
 { #category : #accessing }
@@ -175,6 +202,11 @@ JcCoreArtifact >> scripterSegments [
 { #category : #accessing }
 JcCoreArtifact >> scripterSelector [
 	^ self scripterSegments ifNotNil: [ :segments | segments second ]
+]
+
+{ #category : #accessing }
+JcCoreArtifact >> stonObject [
+	^ STON fromStream: self data utf8Decoded readStream
 ]
 
 { #category : #accessing }

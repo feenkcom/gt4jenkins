@@ -182,6 +182,18 @@ JcCoreArtifact >> run: aRun rawData: aDictionary [
 	^ self
 ]
 
+{ #category : #'as yet unclassified' }
+JcCoreArtifact >> saveToWorkingDirectory [
+	| fr |
+	
+	fr := self name asFileReference.
+	self data isString ifTrue:
+		[ fr writeStreamDo: [ :s | s nextPutAll: self data ] ]
+	ifFalse:
+		[ fr binaryWriteStreamDo: [ :s | s nextPutAll: self data ] ].
+	^ fr
+]
+
 { #category : #accessing }
 JcCoreArtifact >> scripterClassName [
 	^ self scripterSegments ifNotNil: [ :segments | segments first ]

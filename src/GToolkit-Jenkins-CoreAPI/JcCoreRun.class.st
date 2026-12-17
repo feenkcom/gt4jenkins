@@ -87,6 +87,18 @@ JcCoreRun >> artifacts [
 	^ artifacts
 ]
 
+{ #category : #artifacts }
+JcCoreRun >> artifactsArchiveFileName [
+	| jobName |
+	jobName := '-' join: jobNames.
+	jobName := jobName
+			collect: [ :each | 
+				(each isAlphaNumeric or: [ '-_.' includes: each ])
+					ifTrue: [ each ]
+					ifFalse: [ $- ] ].
+	^ jobName , '-' , self number asString , '-artifacts.zip'
+]
+
 { #category : #accessing }
 JcCoreRun >> building [
 	^ rawData at: 'building' ifAbsent: [ self detailAt: 'building' ]
@@ -145,6 +157,23 @@ JcCoreRun >> details [
 					getJsonAtPathSegments: path
 					tree: 'number,result,timestamp,duration,url,building' ].
 	^ details
+]
+
+{ #category : #artifacts }
+JcCoreRun >> downloadArtifacts [
+	^ self downloadArtifactsTo: FileLocator downloads
+]
+
+{ #category : #artifacts }
+JcCoreRun >> downloadArtifactsTo: aDirectory [
+	| target segments |
+	target := (aDirectory / self artifactsArchiveFileName) nextVersion.
+	segments := (client jobPathSegmentsForNames: jobNames)
+			, {self number asString.
+					'artifact'.
+					'*zip*'.
+					'archive.zip'}.
+	^ client downloadAtPathSegments: segments to: target
 ]
 
 { #category : #accessing }

@@ -34,6 +34,26 @@ JcCoreClient >> baseUrl: aString [
 ]
 
 { #category : #accessing }
+JcCoreClient >> downloadAtPathSegments: pathSegments to: aFileReference [
+	| url wasStreaming |
+	baseUrl ifNil: [ self error: 'Set the Jenkins controller URL first' ].
+	url := baseUrl copy.
+	pathSegments do: [ :segment | url addPathSegment: segment asString ].
+	wasStreaming := httpClient streaming.
+	[ [ httpClient url: url.
+	(httpClient downloadTo: aFileReference)
+		ifFalse: [ self error: 'Could not download Jenkins artifacts' ] ]
+		on: Error
+		do: [ :error | 
+			[ httpClient entity ifNotNil: [ :entity | entity close ] ]
+				on: Error
+				do: [ :cleanupError |  ].
+			[ httpClient close ] on: Error do: [ :cleanupError |  ].
+			error pass ] ] ensure: [ httpClient streaming: wasStreaming ].
+	^ aFileReference
+]
+
+{ #category : #accessing }
 JcCoreClient >> getAtPathSegments: pathSegments [
 	| url |
 	baseUrl ifNil: [ self error: 'Set the Jenkins controller URL first' ].

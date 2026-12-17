@@ -19,7 +19,10 @@ Class {
 		'suiteDetails',
 		'testSuites',
 		'commits',
-		'releaseCommits'
+		'releaseCommits',
+		'checksArchive',
+		'checksRunners',
+		'checksExtractionDirectory'
 	],
 	#category : #'GToolkit-Jenkins-CoreAPI'
 }
@@ -114,6 +117,41 @@ JcCoreRun >> caseDetailsAtSuite: aSuiteIndex case: aCaseIndex [
 	^ cases at: aCaseIndex ifAbsent: [ Dictionary new ]
 ]
 
+{ #category : #'checks runners' }
+JcCoreRun >> checksArchive [
+	^ (checksArchive isNotNil and: [ checksArchive exists ])
+		ifTrue: [ checksArchive ]
+		ifFalse: [ checksArchive := self downloadArtifacts ]
+]
+
+{ #category : #'checks runners' }
+JcCoreRun >> checksArchive: aFileReference [
+	checksArchive := aFileReference.
+	checksRunners := nil.
+	checksExtractionDirectory := nil
+]
+
+{ #category : #'checks runners' }
+JcCoreRun >> checksExtractionDirectory [
+	^ checksExtractionDirectory
+		ifNil: [ | identity |
+			identity := STON
+					toString: {client baseUrl asString.
+							jobNames.
+							self number}.
+			checksExtractionDirectory := FileLocator temp / 'jenkins-checks-runners'
+					/ (SHA256 hashMessage: identity) hex / self number asString
+					/ UUID new asString ]
+]
+
+{ #category : #'checks runners' }
+JcCoreRun >> checksRunners [
+	^ checksRunners
+		ifNil: [ checksRunners := (self artifacts
+					select: [ :each | (each name beginsWith: 'rlChecksRunner-') and: [ each name endsWith: '.ston' ] ])
+					collect: [ :each | JcCoreChecksRunnerSnapshot new run: self artifact: each ] ]
+]
+
 { #category : #accessing }
 JcCoreRun >> client [
 	^ client
@@ -173,7 +211,8 @@ JcCoreRun >> downloadArtifactsTo: aDirectory [
 					'artifact'.
 					'*zip*'.
 					'archive.zip'}.
-	^ client downloadAtPathSegments: segments to: target
+	checksArchive := client downloadAtPathSegments: segments to: target.
+	^ checksArchive
 ]
 
 { #category : #accessing }
@@ -242,6 +281,20 @@ JcCoreRun >> gtArtifactsFor: aView [
 		column: 'Path' text: [ :node | node path ];
 		column: 'Download URL' text: [ :node | node url ];
 		expandUpTo: 1
+]
+
+{ #category : #'checks runners' }
+JcCoreRun >> gtChecksRunnersFor: aView [
+	<gtView>
+	^ aView columnedList
+		title: 'Checks runners';
+		question: 'Which archived checks runner snapshots can I inspect?';
+		priority: 39;
+		items: [ self checksRunners ];
+		column: 'Platform' text: [ :each | each platformName ];
+		column: 'Snapshot' text: [ :each | each name ];
+		column: 'Artifact path' text: [ :each | each path ];
+		send: [ :each | each runner ]
 ]
 
 { #category : #views }
